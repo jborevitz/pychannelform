@@ -36,6 +36,8 @@ are ~30x coarser than the 3 m terrain they are used with.
 |---|---|
 | `avonside_slga_4tile.csv` | tidy table, 3,696 rows (one per 90 m pixel) x 46 columns: `lon`, `lat`, and 44 layers |
 | `avonside_slga_4tile.npz` | the same 44 layers as 56 x 66 arrays, plus `_shape`, `_transform`, `_crs`, `_bbox` |
+| `avonside_slga_soc_4tile.npz` | organic carbon (`SOC`), added 2026-11-30: three products x six depths x expected value and 5th/95th percentiles (54 layers), percent by mass |
+| `avonside_slga_cfg_4tile.npz` | coarse fragments (`CFG`) class probabilities and dominant class for 0-5, 5-15, 15-30 cm, plus rock-outcrop probability, added 2026-11-30 |
 
 **Grid.** EPSG:4326, 56 rows x 66 columns, pixel 0.00083333 deg (3 arc-seconds, ~90 m).
 Bounding box lon 148.69049 to 148.74589, lat -36.46222 to -36.41553 — the four
@@ -88,3 +90,70 @@ AWC 110 mm over a 1 m profile but only 38 mm over 0.3 m.
 The notable pair is **depth of soil 0.53 m against depth to rock 1.68 m** — about
 1.16 m of weathered material below the mapped soil, which is where a subsoil store
 lives and where deeper-rooted trees must be working.
+
+## Organic carbon and rock, added 2026-11-30
+
+Both were pulled over the same window for the soil-water work. Like everything else
+here they are modelled national layers with no soil sample on the property behind them.
+
+### Organic carbon (`avonside_slga_soc_4tile.npz`)
+
+Keys are `<product>_SOC_<from>_<to>_<stat>` with `stat` one of `EV`, `05`, `95`:
+
+| product | grid | source path on TERN |
+|---|---|---|
+| `v2_90m` | 56 x 66, identical to the other layers | `SOC/90m/v2/` (2022) |
+| `v1_30m` | 168 x 198, 1 arc-second, nests 3 x 3 on the 90 m grid | `SOC/30m/v1/` (2022) |
+| `v1_90m_2014` | 56 x 66 | `SOC/90m/v1/` (2014, legacy) |
+
+Each product's `_<product>_transform` and `_<product>_shape` are stored alongside.
+Licence in the file metadata: CC BY 4.0.
+
+**Organic carbon is the only SLGA attribute published at 30 m.** Every other attribute,
+checked by opening one file per directory, is 3 arc-seconds. Here the 30 m surface adds
+little: 6% of its variance over the block lies inside 90 m cells.
+
+Title medians (46.8 ha), 30 m product, with the 90 m clay and bulk density:
+
+| depth | carbon (% mass) | bulk density | clay (%) | carbon : clay |
+|---|---|---|---|---|
+| 0-5 cm | 3.61 | 1.27 | 11 | 1:3 |
+| 5-15 cm | 2.55 | 1.34 | 12 | 1:5 |
+| 15-30 cm | 1.45 | 1.48 | 15 | 1:10 |
+| 30-60 cm | 0.67 | 1.55 | 19 | 1:30 |
+| 60-100 cm | 0.46 | 1.57 | 21 | 1:43 |
+| 100-200 cm | 0.44 | 1.57 | 23 | 1:51 |
+
+SLGA's own 5th-95th percentile bounds are very wide (0.38-10.2% at 0-5 cm for the 90 m
+product), so treat these as a level, not a measurement. Merged over the top 30 cm by
+mass the title median is 2.1% carbon at a carbon-to-clay ratio of 1:6.
+
+![Carbon by depth](../../docs/avonside_soc_depth_water.png)
+
+*Rows: carbon by mass, organic matter by volume (assuming organic matter = 1.724 x
+carbon at particle density 1.3 g/cm3), and carbon-to-clay ratio. Faded cells are where
+the layer starts below SLGA's modelled soil depth.*
+
+### Coarse fragments (`avonside_slga_cfg_4tile.npz`)
+
+SLGA publishes rock as **class probabilities, not a fraction**: keys
+`CFG_<from>_<to>_PClass1..6` and `CFG_<from>_<to>_Dominant_Class` for the top three
+depth slices only, on the 56 x 66 grid, plus `ROCK` (rock-outcrop probability). Classes
+follow the Australian Soil and Land Survey Field Handbook: 1 very few (<2%), 2 few
+(2-10%), 3 common (10-20%), 4 many (20-50%), 5 abundant (50-90%), 6 very abundant
+(>90%). The file metadata misprints class 3 as "2-20%".
+
+`expected_rock_fraction_0_30` in the file is **derived here**, not an SLGA layer: the
+probability-weighted class midpoints (0.01, 0.06, 0.15, 0.35, 0.70, 0.95), thickness
+weighted over 0-30 cm. Over the 4 x 4 km block it spans only 5.0-13.2% (median 9.4%);
+on the title 5.8-12.4%. The dominant class is "few" on 96% of the block at 15-30 cm and
+the rock-outcrop probability is 0 on the title, so the product has almost no contrast
+at this scale.
+
+![Rock fraction](../../docs/avonside_slga_rock_fraction.png)
+
+**Path traps, continuing the list above:** `CFG` lives under `/CFG/v1/` with
+`..._CF_Probability_Class<n>.tif` and `..._Dominant_Class.tif` names (the dominant-class
+file is `uint16` with nodata 65535), and `SOC` under `SOC/90m/v2/`, `SOC/30m/v1/` and
+`SOC/90m/v1/`. A client that assumes `/<ATT>/v2/` with six depths and three statistics
+resolves neither.
